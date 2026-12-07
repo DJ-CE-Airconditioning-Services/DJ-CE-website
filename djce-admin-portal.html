@@ -12625,12 +12625,26 @@ function mergeClients(){
     }catch(e){console.warn('Skip bad booking:',b.id,e);}
   });
   // manual clients override
+  var _autoCleared=[];
   Object.values(CLIENTS).forEach(c=>{
     const key=c.phone||c.name;
     if (c.deleted || c.source==='deleted') { delete map[key]; return; } // deleted client — hide even if bookings exist
     if (c.archived) return; // skip archived clients
+    const bd=map[key];
+    // Client was serviced/rebooked after the saved record: refresh dates and clear follow-up status
+    if(bd && bd.lastServiceDate && bd.lastServiceDate>(c.lastServiceDate||'')){
+      c.lastServiceDate=bd.lastServiceDate;
+      if(bd.lastService) c.lastService=bd.lastService;
+      if(bd.nextCleaningDate) c.nextCleaningDate=bd.nextCleaningDate;
+      if(c.followUpStatus) c.followUpStatus='';
+      _autoCleared.push(c);
+    }
     map[key]={...map[key],...c,source:'manual'};
   });
+  if(_autoCleared.length){
+    try{ saveLocalData(); }catch(e){}
+    _autoCleared.forEach(function(c){ try{ syncClientToSheets(c); }catch(e){} });
+  }
   return Object.values(map).filter(c=>!c.archived).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
 }
 
