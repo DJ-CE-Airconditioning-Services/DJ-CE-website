@@ -2216,7 +2216,7 @@ function renderDashboard() {
   const alerts = [];
   if (unassigned.length) alerts.push({type:'warning', msg:`${unassigned.length} booking${unassigned.length!==1?'s':''} unassigned — needs technician`, action:"switchView('jobs')"});
   if (backjob.length)    alerts.push({type:'danger',  msg:`${backjob.length} job${backjob.length!==1?'s':''} for backjob — follow up needed`, action:"switchJobTab('backjob');switchView('jobs')"});
-  const overdueClients = Object.values(CLIENTS).filter(c=>c.nextCleaningDate&&new Date(c.nextCleaningDate)<now&&!c.followUpStatus);
+  const overdueClients = Object.values(CLIENTS).filter(c=>c.nextCleaningDate&&new Date(c.nextCleaningDate)<now&&!c.followUpStatus&&!hasActiveBooking(c));
   const followUpClients = Object.values(CLIENTS).filter(c=>c.followUpStatus==='followup');
   if (overdueClients.length) alerts.push({type:'danger', msg:`${overdueClients.length} client${overdueClients.length!==1?'s':''} overdue for cleaning — tawagan na!`, action:"switchView('clients');document.getElementById('clFilter').value='overdue';filterClientsView('')"});
   if (followUpClients.length) alerts.push({type:'warning', msg:`${followUpClients.length} client${followUpClients.length!==1?'s':''} need follow-up contact`, action:"switchView('clients');document.getElementById('clFilter').value='followup';filterClientsView('')"});
@@ -4748,7 +4748,7 @@ function filterClientsView(q) {
   let clients = mergeClients();
   if (q) clients = clients.filter(c=>(c.name+c.phone+c.address).toLowerCase().includes(q.toLowerCase()));
   const now = new Date();
-  if (filter==='overdue') clients = clients.filter(c=>c.nextCleaningDate&&new Date(c.nextCleaningDate)<now&&!c.followUpStatus);
+  if (filter==='overdue') clients = clients.filter(c=>c.nextCleaningDate&&new Date(c.nextCleaningDate)<now&&!c.followUpStatus&&!hasActiveBooking(c));
   else if (filter==='due') clients = clients.filter(c=>{if(!c.nextCleaningDate)return false;const d=new Date(c.nextCleaningDate);const diff=(d-now)/(1000*60*60*24);return diff>=0&&diff<=(SERVICE_SETTINGS.warningDays||14)&&!c.followUpStatus;});
   else if (filter==='ok') clients = clients.filter(c=>{if(c.followUpStatus)return false;if(!c.nextCleaningDate)return true;return(new Date(c.nextCleaningDate)-now)/(1000*60*60*24)>(SERVICE_SETTINGS.warningDays||14);});
   else if (filter==='contacted') clients = clients.filter(c=>c.followUpStatus==='contacted');
@@ -12635,12 +12635,23 @@ function mergeClients(){
 }
 
 /* ===== DUE / FOLLOW-UP ===== */
+function hasActiveBooking(c){
+  var nm=(c.name||'').trim().toLowerCase();
+  var ph=String(c.phone||'').replace(/\D/g,'').slice(-10);
+  return Object.values(BOOKINGS).some(function(b){
+    if(!b||['Done','Cancelled','Deleted','Completed - Rebooked'].indexOf(b.status)>-1) return false;
+    var bn=(b.name||'').trim().toLowerCase();
+    var bp=String(b.phone||'').replace(/\D/g,'').slice(-10);
+    return (nm&&bn===nm)||(ph.length>=7&&bp===ph);
+  });
+}
 function getDueClients(){
   const today=new Date();
   const warn=SERVICE_SETTINGS.warningDays||14;
   return mergeClients().filter(c=>{
     if(!c.nextCleaningDate)return false;
     if(c.followUpStatus&&c.followUpStatus!=='followup')return false;
+    if(hasActiveBooking(c))return false;
     const diff=(new Date(c.nextCleaningDate)-today)/(1000*60*60*24);
     return diff<=warn;
   }).sort((a,b)=>new Date(a.nextCleaningDate)-new Date(b.nextCleaningDate));
