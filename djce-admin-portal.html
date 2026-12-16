@@ -2016,7 +2016,10 @@ function buildNav() {
   const trashBadge = trashCount>0 ? `<span class="nav-badge" style="background:var(--danger)">${trashCount}</span>` : '';
 
   // Helper: only show nav item if user has permission
+  // Menu items hidden from the sidebar (views still exist; remove from this list to bring one back)
+  var HIDDEN_NAV = ['logistics','unitsales','complaints'];
   function ni(section, icon, label, extra) {
+    if (HIDDEN_NAV.indexOf(section) > -1) return '';
     if (!hasPermission(u, section)) return '';
     return '<div class="nav-item" data-tip="'+label+'" onclick="switchView(\''+section+'\',event)"><span class="ic">'+icon+'</span><span class="nav-label">'+label+'</span>'+(extra||'')+'</div>';
   }
