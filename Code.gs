@@ -254,6 +254,12 @@ var HEADERS = {
   HouseholdBudgets: [
     'Category','Budget','Updated At'
   ],
+  BusinessBudgets: [
+    'Category','Budget','Updated At'
+  ],
+  Savings: [
+    'Entry ID','Type','Amount','Date','Note','Added By','Created At'
+  ],
   TranspoFees: [
     'Area','Fee','Label','Updated At'
   ],
@@ -339,6 +345,8 @@ var SHEET_STYLES = {
   Payroll:       { bg: '#7f1d1d', fg: '#f59e0b' },
   InvestorShares:{ bg: '#064e3b', fg: '#f59e0b' },
   HouseholdBudgets:{ bg: '#065f46', fg: '#ffffff' },
+  BusinessBudgets:{ bg: '#1e3a5f', fg: '#ffffff' },
+  Savings:       { bg: '#065f46', fg: '#f59e0b' },
   TranspoFees:     { bg: '#064e3b', fg: '#ffffff' },
   InventoryItems:  { bg: '#1e3a5f', fg: '#ffffff' },
   FeedbackLog:     { bg: '#065f46', fg: '#f59e0b' },
@@ -475,6 +483,10 @@ function doGet(e) {
         case 'deleteWaitlist':      result = deleteWaitlist(params);      break;
         case 'getHouseholdBudgets': result = getHouseholdBudgets();       break;
         case 'saveHouseholdBudget': result = saveHouseholdBudget(params); break;
+        case 'getBusinessBudgets':  result = getBusinessBudgets();        break;
+        case 'saveBusinessBudget':  result = saveBusinessBudget(params);  break;
+        case 'getSavings':          result = getSavings();                break;
+        case 'saveSavings':         result = saveSavings(params);         break;
         case 'getTranspoFees':     result = getTranspoFees();           break;
         case 'saveTranspoFees':    result = saveTranspoFeesAction(params); break;
         case 'getInventory':       result = getInventory();             break;
@@ -2754,6 +2766,76 @@ function saveHouseholdBudget(p) {
   }
 
   return { ok: true, count: cats.length };
+}
+
+/* ─── BUSINESS (SHOP / OPERATIONS) BUDGETS ───────────────── */
+function getBusinessBudgets() {
+  var sheet = getOrCreateSheet('BusinessBudgets');
+  var rows = sheet.getDataRange().getValues();
+  var budgets = {};
+  for (var i = 1; i < rows.length; i++) {
+    var cat = String(rows[i][0]).trim();
+    if (cat) budgets[cat] = parseFloat(rows[i][1]) || 0;
+  }
+  return { ok: true, budgets: budgets };
+}
+
+function saveBusinessBudget(p) {
+  var data = p.data ? JSON.parse(decodeURIComponent(p.data)) : p;
+  var budgets = data.budgets;
+  if (!budgets || typeof budgets !== 'object') {
+    return { ok: false, error: 'No budgets data provided' };
+  }
+  var sheet = getOrCreateSheet('BusinessBudgets');
+  var ts = now();
+  var lastRow = sheet.getLastRow();
+  if (lastRow > 1) sheet.getRange(2, 1, lastRow - 1, 3).clearContent();
+  var cats = Object.keys(budgets);
+  if (cats.length > 0) {
+    var newData = cats.map(function(cat) { return [cat, budgets[cat], ts]; });
+    sheet.getRange(2, 1, newData.length, 3).setValues(newData);
+  }
+  return { ok: true, count: cats.length };
+}
+
+/* ─── SAVINGS (deposits / withdrawals) ───────────────────── */
+function getSavings() {
+  var sheet = getOrCreateSheet('Savings');
+  var rows = sheet.getDataRange().getValues();
+  var entries = [];
+  for (var i = 1; i < rows.length; i++) {
+    if (!rows[i][0]) continue;
+    entries.push({
+      id: String(rows[i][0]),
+      type: String(rows[i][1]),
+      amount: parseFloat(rows[i][2]) || 0,
+      date: cellToString(rows[i][3]),
+      note: String(rows[i][4] || ''),
+      addedBy: String(rows[i][5] || ''),
+      createdAt: cellToString(rows[i][6])
+    });
+  }
+  return { ok: true, entries: entries };
+}
+
+function saveSavings(p) {
+  var data = p.data ? JSON.parse(decodeURIComponent(p.data)) : p;
+  var entries = data.entries;
+  if (!entries || !Array.isArray(entries)) {
+    return { ok: false, error: 'No savings data provided' };
+  }
+  var sheet = getOrCreateSheet('Savings');
+  var lastRow = sheet.getLastRow();
+  if (lastRow > 1) sheet.getRange(2, 1, lastRow - 1, 7).clearContent();
+  if (entries.length > 0) {
+    var ts = now();
+    var newData = entries.map(function(e) {
+      return [e.id || ('SV-' + new Date().getTime()), e.type || 'deposit', parseFloat(e.amount) || 0,
+              e.date || '', e.note || '', e.addedBy || '', e.createdAt || ts];
+    });
+    sheet.getRange(2, 1, newData.length, 7).setValues(newData);
+  }
+  return { ok: true, count: entries.length };
 }
 
 /* ─── GENERIC SHEET HELPER ───────────────────────────────── */

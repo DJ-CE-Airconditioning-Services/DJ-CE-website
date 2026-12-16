@@ -1390,6 +1390,117 @@ if(!HOUSEHOLD_BUDGETS || !Object.keys(HOUSEHOLD_BUDGETS).length){
   HOUSEHOLD_BUDGETS = { 'Food': 18000, 'Utilities': 5000, 'Transportation': 3000, 'Other': 2000 };
 }
 // Business/Operations budget config — stored in localStorage
+var SAVINGS = [];
+try { SAVINGS = JSON.parse(localStorage.getItem('djce_savings')||'[]'); if(!Array.isArray(SAVINGS)) SAVINGS=[]; } catch(e){ SAVINGS=[]; }
+var _savingsSheetLoaded = false;
+function saveSavings(){
+  try{localStorage.setItem('djce_savings',JSON.stringify(SAVINGS));}catch(e){}
+  syncSavingsToSheets();
+}
+function syncSavingsToSheets(){
+  try{
+    callSheets({action:'saveSavings',data:encodeURIComponent(JSON.stringify({entries:SAVINGS}))})
+      .then(function(res){ if(res&&res.ok) console.log('Savings synced to Sheets'); })
+      .catch(function(){});
+  }catch(e){}
+}
+function loadSavingsAndBusinessBudgetsFromSheets(){
+  try{
+    callSheets({action:'getSavings'}).then(function(res){
+      if(!res||!res.ok) return;
+      if(res.entries&&res.entries.length){
+        SAVINGS=res.entries;
+        try{localStorage.setItem('djce_savings',JSON.stringify(SAVINGS));}catch(e){}
+        if(document.getElementById('revContent')) refreshRevenue();
+      } else if(SAVINGS.length){ syncSavingsToSheets(); }
+    }).catch(function(){});
+    callSheets({action:'getBusinessBudgets'}).then(function(res){
+      if(!res||!res.ok) return;
+      if(res.budgets&&Object.keys(res.budgets).length){
+        BUSINESS_BUDGETS=res.budgets;
+        try{localStorage.setItem('djce_business_budgets',JSON.stringify(BUSINESS_BUDGETS));}catch(e){}
+        syncBusinessToOpex();
+        if(document.getElementById('revContent')) refreshRevenue();
+      } else if(Object.keys(BUSINESS_BUDGETS).length){ syncBusinessBudgetsToSheets(); }
+    }).catch(function(){});
+  }catch(e){}
+}
+function getSavingsSummary(from,to){
+  var balance=0,dep=0,wd=0,rows=[];
+  SAVINGS.forEach(function(s){
+    var amt=parseFloat(s.amount)||0;
+    var isDep=s.type!=='withdraw';
+    balance+= isDep?amt:-amt;
+    if((!from||s.date>=from)&&(!to||s.date<=to)){
+      if(isDep) dep+=amt; else wd+=amt;
+      rows.push(s);
+    }
+  });
+  rows.sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''));});
+  return {balance:balance,dep:dep,wd:wd,rows:rows};
+}
+function buildSavingsPanel(sv){
+  if(!_savingsSheetLoaded){ _savingsSheetLoaded=true; setTimeout(loadSavingsAndBusinessBudgetsFromSheets,0); }
+  var peso=function(n){return '₱'+Math.abs(n).toLocaleString();};
+  var tbl = sv.rows.length ? '<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>Note</th><th>Added By</th><th></th></tr></thead><tbody>'
+    + sv.rows.map(function(s){
+        var dep=s.type!=='withdraw';
+        return '<tr><td style="font-size:12px">'+formatDate(s.date)+'</td>'
+          +'<td><span class="bc-tag" style="background:'+(dep?'var(--success-soft)':'var(--danger-soft)')+';color:var(--'+(dep?'success':'danger')+')">'+(dep?'➕ Deposit':'➖ Withdraw')+'</span></td>'
+          +'<td style="font-weight:700;color:var(--'+(dep?'success':'danger')+')">'+(dep?'+':'−')+peso(parseFloat(s.amount)||0)+'</td>'
+          +'<td style="font-size:12px">'+escH(s.note||'—')+'</td>'
+          +'<td style="font-size:11.5px;color:var(--text-dim)">'+escH(s.addedBy||'—')+'</td>'
+          +'<td><button class="btn btn-danger btn-xs" data-sid="'+escH(s.id)+'" onclick="deleteSavingsEntry(this.dataset.sid)">🗑️</button></td></tr>';
+      }).join('')
+    + '</tbody></table></div>'
+    : '<div class="empty"><div class="empty-ic">💰</div><p>Wala pang savings entry sa period na ito.</p></div>';
+  return '<div class="panel" style="margin-bottom:18px">'
+    +'<div class="panel-head"><div class="panel-title">💰 Savings</div>'
+    +'<div style="display:flex;gap:7px"><button class="btn btn-gold btn-sm" onclick="openSavingsEntry(\'deposit\')">➕ Deposit</button>'
+    +'<button class="btn btn-outline btn-sm" onclick="openSavingsEntry(\'withdraw\')">➖ Withdraw</button></div></div>'
+    +'<div class="panel-body">'
+    +'<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px">'
+    +'<div class="stat-card stat-success" style="flex:1;min-width:150px"><div class="stat-label">Savings Balance</div><div class="stat-value" style="font-size:22px;color:var(--success)">'+peso(sv.balance)+'</div><div class="stat-sub">Total naipon</div></div>'
+    +'<div class="stat-card stat-info" style="flex:1;min-width:150px"><div class="stat-label">Deposited (period)</div><div class="stat-value" style="font-size:18px">'+peso(sv.dep)+'</div></div>'
+    +'<div class="stat-card stat-danger" style="flex:1;min-width:150px"><div class="stat-label">Withdrawn (period)</div><div class="stat-value" style="font-size:18px">'+peso(sv.wd)+'</div></div>'
+    +'</div>'+tbl+'</div></div>';
+}
+function openSavingsEntry(type){
+  var isDep = type!=='withdraw';
+  document.getElementById('expModalTitle').textContent = isDep ? '➕ Savings Deposit' : '➖ Savings Withdraw';
+  var subEl = document.querySelector('#expenseModal .modal-sub');
+  if(subEl) subEl.textContent = isDep ? 'Idagdag sa naipon' : 'Kumuha mula sa naipon';
+  var today = new Date().toISOString().split('T')[0];
+  document.getElementById('expModalBody').innerHTML = '<div class="form-grid">'
+    +'<div class="field"><label>Amount (₱) *</label><input type="number" id="sv_amount" placeholder="0" min="0" step="any"></div>'
+    +'<div class="field"><label>Date</label><input type="date" id="sv_date" value="'+today+'"></div>'
+    +'<div class="field" style="grid-column:1/-1"><label>Note</label><input id="sv_note" placeholder="'+(isDep?'e.g. Ipon ngayong linggo':'e.g. Pang-emergency')+'"></div>'
+    +'</div>';
+  document.getElementById('expModalFoot').innerHTML = '<button class="btn btn-outline btn-sm" onclick="closeModal(\'expenseModal\')">Cancel</button>'
+    +'<button class="btn btn-gold btn-sm" onclick="saveSavingsEntry(\''+(isDep?'deposit':'withdraw')+'\')">💾 Save</button>';
+  openModal('expenseModal');
+}
+function saveSavingsEntry(type){
+  var amount = parseFloat(document.getElementById('sv_amount')?.value)||0;
+  var date = document.getElementById('sv_date')?.value || new Date().toISOString().split('T')[0];
+  var note = (document.getElementById('sv_note')?.value||'').trim();
+  if(amount<=0){ showToast('Ilagay ang amount','error'); return; }
+  if(type==='withdraw' && amount>getSavingsSummary('','').balance){ showToast('Hindi sapat ang savings balance','error'); return; }
+  SAVINGS.push({id:'SV-'+Date.now(), type:type, amount:amount, date:date, note:note, addedBy:(session?session.username:'admin'), createdAt:new Date().toISOString()});
+  saveSavings();
+  try{ logActivity('💰', (type==='withdraw'?'Savings withdraw ₱':'Savings deposit ₱')+amount.toLocaleString(), 'savings'); }catch(e){}
+  closeModal('expenseModal');
+  showToast((type==='withdraw'?'Withdraw':'Deposit')+' saved ✅','success');
+  refreshRevenue();
+}
+function deleteSavingsEntry(id){
+  confirm2('Delete Savings Entry','Burahin ang entry na ito? Maaapektuhan ang Savings Balance.','🗑️',function(){
+    SAVINGS = SAVINGS.filter(function(s){return String(s.id)!==String(id);});
+    saveSavings();
+    showToast('Entry deleted','info');
+    refreshRevenue();
+  });
+}
 var BUSINESS_BUDGETS = {};
 try { BUSINESS_BUDGETS = JSON.parse(localStorage.getItem('djce_business_budgets')||'{}'); } catch(e){}
 // One-time migration: move shop/operation categories from Household to Business
@@ -7418,6 +7529,8 @@ function buildRevenueContent(from, to) {
   });
   const totalOpex = periodExp.reduce((s,e)=>s+(parseFloat(e.amount)||0),0);
   const netRev = gross - totalOpex;
+  const sv = getSavingsSummary(from, to);
+  const cashAfterSavings = netRev - sv.dep + sv.wd;
 
   // OPEX by category
   const byCat = {};
@@ -7486,6 +7599,7 @@ function buildRevenueContent(from, to) {
     <div class="stat-card stat-danger"><div class="stat-icon">💸</div><div class="stat-label">Total OPEX</div><div class="stat-value" style="color:var(--danger);font-size:22px">₱${totalOpex.toLocaleString()}</div><div class="stat-sub">${periodExp.length} expense${periodExp.length!==1?'s':''}</div></div>
     <div class="stat-card ${netRev>=0?'stat-success':'stat-danger'}"><div class="stat-icon">${netRev>=0?'📈':'📉'}</div><div class="stat-label">Net Revenue</div><div class="stat-value" style="color:var(--${netRev>=0?'success':'danger'});font-size:22px">₱${netRev.toLocaleString()}</div><div class="stat-sub">${netRev>=0?'After expenses':'Loss!'}</div></div>
     <div class="stat-card stat-info"><div class="stat-icon">📊</div><div class="stat-label">Margin</div><div class="stat-value" style="font-size:22px">${gross>0?Math.round((netRev/gross)*100):0}%</div><div class="stat-sub">Net / Gross</div></div>
+    <div class="stat-card ${cashAfterSavings>=0?'stat-success':'stat-danger'}"><div class="stat-icon">💵</div><div class="stat-label">Cash After Savings</div><div class="stat-value" style="color:var(--${cashAfterSavings>=0?'success':'danger'});font-size:22px">${cashAfterSavings<0?'-':''}₱${Math.abs(cashAfterSavings).toLocaleString()}</div><div class="stat-sub">Net − Savings</div></div>
   </div>
 
   <!-- Charts row -->
@@ -7546,6 +7660,9 @@ function buildRevenueContent(from, to) {
       <div class="panel-body">${buildBudgetColumn('business')}</div>
     </div>
   </div>
+
+  <!-- Savings -->
+  ${buildSavingsPanel(sv)}
 
   <!-- Daily Financial Audit -->
   <div class="panel" style="margin-bottom:18px">
