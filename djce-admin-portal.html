@@ -2017,7 +2017,7 @@ function buildNav() {
 
   // Helper: only show nav item if user has permission
   // Menu items hidden from the sidebar (views still exist; remove from this list to bring one back)
-  var HIDDEN_NAV = ['logistics','unitsales','complaints','notes','archive'];
+  var HIDDEN_NAV = ['logistics','unitsales','complaints','notes','archive','reports','accounting'];
   function ni(section, icon, label, extra) {
     if (HIDDEN_NAV.indexOf(section) > -1) return '';
     if (!hasPermission(u, section)) return '';
@@ -2062,7 +2062,7 @@ function buildNav() {
 
   // Reports (owner-level, but now permission-gated so admin can be granted too)
   h += sec('Reports',['revenue','reports','accounting','unitsales']);
-  h += ni('revenue','💰','Revenue');
+  h += ni('revenue','💰','Finance');
   h += ni('reports','📈','Reports & Charts');
   h += ni('accounting','🧮','Accounting');
   h += ni('unitsales','🏷️','Unit Sales');
@@ -2121,9 +2121,9 @@ function updatePageTitle(name) {
   const titles = {
     dashboard:'Dashboard', bookings:'All Bookings', jobs:'Job Management',
     clients:'Clients', schedule:'Schedule', complaints:'Complaints & Warranty',
-    receipts:'Service Receipts', revenue:'Revenue', reports:'Reports & Charts',
+    receipts:'Service Receipts', revenue:'Finance', reports:'Finance',
     activity:'Activity Log', 'my-jobs':'My Assigned Jobs', settings:'Settings & Account',
-    trash:'🗑️ Trash & Archive', archive:'📦 Trash & Archive', followup:'Follow-up Center', logistics:'Route / Logistics', accounting:'Accounting', unitsales:'Unit Sales',
+    trash:'🗑️ Trash & Archive', archive:'📦 Trash & Archive', followup:'Follow-up Center', logistics:'Route / Logistics', accounting:'Finance', unitsales:'Unit Sales',
     'mama-commissions':'My Commissions',
     'investor-dashboard':'Investor Dashboard',
     notes:'Schedule'
@@ -2152,6 +2152,15 @@ function renderSchedule() {
 }
 function renderCalendarNotes() {
   return _joinedTabs([{view:'schedule',label:'📅 Schedule'},{view:'notes',label:'📝 Calendar Notes'}],'notes','schedule') + _renderCalendarNotesInner();
+}
+function renderRevenue() {
+  return _joinedTabs([{view:'revenue',label:'💰 Revenue'},{view:'reports',label:'📈 Reports & Charts'},{view:'accounting',label:'🧮 Accounting'}],'revenue','revenue') + _renderRevenueInner();
+}
+function renderReports() {
+  return _joinedTabs([{view:'revenue',label:'💰 Revenue'},{view:'reports',label:'📈 Reports & Charts'},{view:'accounting',label:'🧮 Accounting'}],'reports','revenue') + _renderReportsInner();
+}
+function renderAccounting() {
+  return _joinedTabs([{view:'revenue',label:'💰 Revenue'},{view:'reports',label:'📈 Reports & Charts'},{view:'accounting',label:'🧮 Accounting'}],'accounting','revenue') + _renderAccountingInner();
 }
 function renderTrash() {
   return _joinedTabs([{view:'trash',label:'🗑️ Trash'},{view:'archive',label:'📦 Archive'}],'trash','trash') + _renderTrashInner();
@@ -7351,7 +7360,7 @@ function getPhotoCount(bookingId) {
   return (BOOKING_PHOTOS[bookingId]||[]).length;
 }
 
-function renderRevenue() {
+function _renderRevenueInner() {
   const now = new Date();
   const firstOfMonth = now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-01';
   const todayStr = now.toISOString().split('T')[0];
@@ -8506,7 +8515,7 @@ function renderRevenueChart() {
     }).join('')+'</div></div>';
 }
 
-function renderReports() {
+function _renderReportsInner() {
   const now = new Date();
   const thisYM = now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
   let contentHtml = '';
@@ -9279,7 +9288,7 @@ function saveAcctData() {
 
 function switchAcctTab(tab) { _acctTab = tab; switchView('accounting'); }
 
-function renderAccounting() {
+function _renderAccountingInner() {
   loadAcctData();
   var tabs = [
     {id:'employees', icon:'👥', label:'Employees'},
