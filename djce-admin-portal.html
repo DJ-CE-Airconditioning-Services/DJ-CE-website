@@ -2017,7 +2017,7 @@ function buildNav() {
 
   // Helper: only show nav item if user has permission
   // Menu items hidden from the sidebar (views still exist; remove from this list to bring one back)
-  var HIDDEN_NAV = ['logistics','unitsales','complaints'];
+  var HIDDEN_NAV = ['logistics','unitsales','complaints','notes','archive'];
   function ni(section, icon, label, extra) {
     if (HIDDEN_NAV.indexOf(section) > -1) return '';
     if (!hasPermission(u, section)) return '';
@@ -2078,7 +2078,7 @@ function buildNav() {
   h += ni('notes','📝','Calendar Notes');
   h += ni('activity','📜','Activity Log');
   h += ni('settings','⚙️','Settings & Account');
-  h += ni('trash','🗑️','Trash',trashBadge);
+  h += ni('trash','🗑️','Trash & Archive',trashBadge);
   h += ni('archive','📦','Archive');
 
   nav.innerHTML = h;
@@ -2123,12 +2123,41 @@ function updatePageTitle(name) {
     clients:'Clients', schedule:'Schedule', complaints:'Complaints & Warranty',
     receipts:'Service Receipts', revenue:'Revenue', reports:'Reports & Charts',
     activity:'Activity Log', 'my-jobs':'My Assigned Jobs', settings:'Settings & Account',
-    trash:'🗑️ Trash', archive:'📦 Archive', followup:'Follow-up Center', logistics:'Route / Logistics', accounting:'Accounting', unitsales:'Unit Sales',
+    trash:'🗑️ Trash & Archive', archive:'📦 Trash & Archive', followup:'Follow-up Center', logistics:'Route / Logistics', accounting:'Accounting', unitsales:'Unit Sales',
     'mama-commissions':'My Commissions',
     'investor-dashboard':'Investor Dashboard',
-    notes:'Calendar Notes'
+    notes:'Schedule'
   };
   document.getElementById('pageTitle').textContent = titles[name] || name;
+}
+
+/* Tab bars that join two related menus into one (Schedule + Calendar Notes, Trash + Archive) */
+function _joinedTabs(items, active, navSection) {
+  var h = '<div class="tabs">';
+  items.forEach(function(it){
+    if (session && session.username && !hasPermission(session.username, it.view)) return;
+    h += '<div class="tab'+(it.view===active?' active':'')+'" onclick="_joinedTabGo(\''+it.view+'\',\''+navSection+'\')">'+it.label+'</div>';
+  });
+  return h + '</div>';
+}
+function _joinedTabGo(view, navSection) {
+  switchView(view);
+  var nav = Array.prototype.slice.call(document.querySelectorAll('.nav-item')).filter(function(n){
+    return (n.getAttribute('onclick')||'').indexOf("switchView('"+navSection+"'") > -1;
+  })[0];
+  if (nav) nav.classList.add('active');
+}
+function renderSchedule() {
+  return _joinedTabs([{view:'schedule',label:'📅 Schedule'},{view:'notes',label:'📝 Calendar Notes'}],'schedule','schedule') + _renderScheduleInner();
+}
+function renderCalendarNotes() {
+  return _joinedTabs([{view:'schedule',label:'📅 Schedule'},{view:'notes',label:'📝 Calendar Notes'}],'notes','schedule') + _renderCalendarNotesInner();
+}
+function renderTrash() {
+  return _joinedTabs([{view:'trash',label:'🗑️ Trash'},{view:'archive',label:'📦 Archive'}],'trash','trash') + _renderTrashInner();
+}
+function renderArchive() {
+  return _joinedTabs([{view:'trash',label:'🗑️ Trash'},{view:'archive',label:'📦 Archive'}],'archive','trash') + _renderArchiveInner();
 }
 
 function renderView(name) {
@@ -4768,7 +4797,7 @@ function filterClientsView(q) {
 /* ===========================
    SCHEDULE (Phase 3 Upgrade)
 =========================== */
-function renderSchedule() {
+function _renderScheduleInner() {
   const todayStr = new Date().toISOString().split('T')[0];
   const isOwnerAdmin = session.role==='owner'||session.role==='admin';
   const allTechs = [...new Set(Object.values(BOOKINGS).flatMap(b=>parseTechs(b.technician)))].sort();
@@ -7687,7 +7716,7 @@ var _calNotesMonth = null;
 var _calNotesYear = null;
 var _calSelectedDate = null;
 
-function renderCalendarNotes() {
+function _renderCalendarNotesInner() {
   var now = new Date();
   if (!_calNotesMonth) _calNotesMonth = now.getMonth();
   if (!_calNotesYear) _calNotesYear = now.getFullYear();
@@ -11603,7 +11632,7 @@ function autoPurgeTrash() {
   }
 }
 
-function renderTrash() {
+function _renderTrashInner() {
   const deleted = Object.values(BOOKINGS).filter(b=>b.status==='Deleted')
     .sort((a,b)=>new Date(b.deletedAt||0)-new Date(a.deletedAt||0));
 
@@ -11670,7 +11699,7 @@ function emptyTrash() {
   });
 }
 
-function renderArchive() {
+function _renderArchiveInner() {
   const archived = Object.values(ARCHIVED_BOOKINGS)
     .sort((a,b)=>new Date(b.archivedAt||0)-new Date(a.archivedAt||0));
 
